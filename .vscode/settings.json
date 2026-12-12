@@ -1,0 +1,12 @@
+{
+    "editor.quickSuggestions": {
+        "other": "on",
+        "comments": "off",
+        "strings": "off"
+    },
+    "editor.suggestOnTriggerCharacters": false,
+    "editor.wordBasedSuggestions": "currentDocument",
+    "editor.parameterHints.enabled": false,
+    "python.analysis.autoImportCompletions": false,
+    "python.analysis.completeFunctionParens": false
+}
