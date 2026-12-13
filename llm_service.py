@@ -4,7 +4,10 @@ from langchain_ollama import ChatOllama
 from langchain_core.prompts import ChatPromptTemplate
 
 # 初始化本地的 qwen3 模型
-llm = ChatOllama(model="qwen3:8b", temperature=0, format="json") 
+llm = ChatOllama(model="qwen3:8b", 
+                base_url="http://10.132.147.86:11434",
+                 temperature=0, 
+                 format="json") 
 
 def plan_tasks(natural_language_instruction: str):
     """

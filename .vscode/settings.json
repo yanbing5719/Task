@@ -8,5 +8,6 @@
     "editor.wordBasedSuggestions": "currentDocument",
     "editor.parameterHints.enabled": false,
     "python.analysis.autoImportCompletions": false,
-    "python.analysis.completeFunctionParens": false
+    "python.analysis.completeFunctionParens": false,
+    "python-envs.defaultEnvManager": "ms-python.python:venv"
 }
