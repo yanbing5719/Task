@@ -1,0 +1,9 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.vscode/
+.pytest_cache/
+.DS_Store
+*.zip
+.streamlit/
