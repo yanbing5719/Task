@@ -32,7 +32,7 @@ def _maybe_fail(task_id, action, parameters):
     return None
 
 
-# ========== 四个核心工具函数 ==========
+# 四个核心工具函数 
 
 def move_to(x: int, y: int, task_id: Optional[str] = None, **kwargs) -> dict:
     """移动到坐标 (x, y)"""
