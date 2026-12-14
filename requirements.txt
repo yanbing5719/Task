@@ -1,0 +1,5 @@
+streamlit>=1.49
+pydantic>=2.7
+langchain-core>=0.3
+langchain-ollama>=0.2
+pytest>=8.0
