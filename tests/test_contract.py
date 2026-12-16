@@ -14,7 +14,11 @@ from integration.adapter import configure_sim, run_instruction
 from integration.mock import MockPlanner
 
 REQUIRED_KEYS = {"task_id", "action", "parameters", "status", "message"}
-ALLOWED_STATUS = {"success", "failed"}
+
+# 规划阶段的任务还没执行，状态只能是 pending
+PLAN_ALLOWED_STATUS = {"pending"}
+# 工具真正执行完之后的结果，状态只能是 success / failed
+TOOL_ALLOWED_STATUS = {"success", "failed"}
 
 # llm_service 的 Prompt 里告诉模型的可用动作
 DOCUMENTED_ACTIONS = {"move_to", "scan", "grab", "return_base"}
@@ -26,7 +30,9 @@ def test_normalize_plan_fills_contract():
     )
     assert len(tasks) == 1
     assert REQUIRED_KEYS <= set(tasks[0])
-    assert tasks[0]["status"] in ALLOWED_STATUS
+    assert tasks[0]["status"] in PLAN_ALLOWED_STATUS, (
+        "规划任务的状态应为 pending；如果这里是 success，说明 agent_core 还是旧版本"
+    )
 
 
 def test_normalize_plan_rejects_missing_action():
@@ -52,7 +58,7 @@ def test_tools_return_contract(monkeypatch):
     for func, kwargs in cases:
         result = func(**kwargs)
         assert REQUIRED_KEYS <= set(result)
-        assert result["status"] in ALLOWED_STATUS
+        assert result["status"] in TOOL_ALLOWED_STATUS
 
 
 def test_failed_tool_triggers_replan_and_recovers():
@@ -66,3 +72,32 @@ def test_failed_tool_triggers_replan_and_recovers():
         event["type"] == "tool" and event["status"] == "failed"
         for event in result["events"]
     )
+
+
+def test_adapter_prefers_on_event(monkeypatch):
+    """agent_core 提供 on_event 时，适配层应直接用回调，不再接管 _emit_log。"""
+
+    def fake_execute(instruction, *, planner, max_replans=3, on_event=None):
+        tasks = planner(instruction)
+        on_event(
+            {
+                "task_id": tasks[0]["task_id"],
+                "action": tasks[0]["action"],
+                "parameters": {},
+                "status": "success",
+                "message": "模拟回调",
+            }
+        )
+        return {
+            "task_id": "fake-task",
+            "action": "execute_instruction",
+            "parameters": {"instruction": instruction, "execution_log": [], "replans": 0},
+            "status": "success",
+            "message": "完成",
+        }
+
+    monkeypatch.setattr(agent_core, "execute_instruction", fake_execute)
+    result = run_instruction("去废墟拿水", planner=MockPlanner())
+
+    assert [event["type"] for event in result["events"]] == ["plan", "tool"]
+    assert result["events"][1]["message"] == "模拟回调"

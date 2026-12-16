@@ -2,13 +2,14 @@
 
 职责：
 1. 把组员 A 的规划函数注入组员 C 的主控，不改 C 的代码；
-2. 接管 C 的模块级日志输出，转成前端可消费的事件流；
+2. 把 C 的执行过程转成前端可消费的事件流（新版走 on_event 回调，旧版接管 _emit_log）；
 3. 把 C 的返回结果整理成界面可以直接渲染的结构。
 """
 
 from __future__ import annotations
 
 import copy
+import inspect
 import time
 from datetime import datetime
 from typing import Any, Callable
@@ -19,6 +20,15 @@ from .mock import MockPlanner
 
 Event = dict[str, Any]
 Planner = Callable[[str], list[dict[str, Any]]]
+
+
+def _accepts_on_event() -> bool:
+    """判断当前 agent_core 是否已经提供 on_event 回调。"""
+    try:
+        parameters = inspect.signature(agent_core.execute_instruction).parameters
+    except (TypeError, ValueError):
+        return False
+    return "on_event" in parameters
 
 
 def _stamp() -> str:
@@ -78,9 +88,7 @@ def run_instruction(
         emit({"type": "plan", "time": _stamp(), "kind": kind, "index": len(plans), "tasks": tasks})
         return tasks
 
-    original_emit_log = agent_core._emit_log
-
-    def capturing_emit_log(entry: dict[str, Any]) -> None:
+    def to_event(entry: dict[str, Any]) -> None:
         emit(
             {
                 "type": "replan" if entry.get("action") == "replan" else "tool",
@@ -94,15 +102,26 @@ def run_instruction(
         )
 
     started = time.perf_counter()
-    agent_core._emit_log = capturing_emit_log
-    try:
+    if _accepts_on_event():
+        # 新版 agent_core 直接提供 on_event 回调
         raw = agent_core.execute_instruction(
             instruction,
             planner=recording_planner,
             max_replans=max_replans,
+            on_event=to_event,
         )
-    finally:
-        agent_core._emit_log = original_emit_log
+    else:
+        # 旧版没有 on_event，临时接管模块级 _emit_log
+        original_emit_log = agent_core._emit_log
+        agent_core._emit_log = to_event
+        try:
+            raw = agent_core.execute_instruction(
+                instruction,
+                planner=recording_planner,
+                max_replans=max_replans,
+            )
+        finally:
+            agent_core._emit_log = original_emit_log
 
     parameters = raw.get("parameters") or {}
     return {
