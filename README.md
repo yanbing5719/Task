@@ -27,7 +27,9 @@
 
 1. `task_id` 是 uuid 字符串。
 2. `action` 只取 `move_to` / `scan` / `scan_area` / `grab` / `grab_object` / `return_base` 之一。
-3. `status` 只取 `success` / `failed`；`failed` 时 `message` 必须写清失败原因，组员 C 会原样丢回大模型重规划。
+3. `status` 分两个阶段，不要混用：
+   - **规划阶段**的任务还没执行，状态是 `pending`；
+   - **工具执行结果**只取 `success` / `failed`，`failed` 时 `message` 必须写清失败原因，组员 C 会原样丢回大模型重规划。
 4. 工具函数签名统一为 `func(**parameters) -> dict`，这样 `getattr(tools, action)(**parameters)` 就能直接调度，不会出现参数名对不上的情况。
 
 ## 本地运行
@@ -57,10 +59,9 @@ pytest tests -q
 1. **组员 C：仓库里提交了 `.venv/` 和 `__pycache__/`**，单个分支约 25MB，克隆会卡死。已补 `.gitignore`，请执行一次
    `git rm -r --cached .venv __pycache__ && git commit -m "chore: 移除虚拟环境"`。
 2. **组员 A：`llm_service.py` 把模型和地址写死**成 `qwen3:8b` + `http://10.132.147.86:11434`，不在该局域网就跑不起来。请改成读环境变量 `OLLAMA_BASE_URL` / `OLLAMA_MODEL`，默认值保留现状。
-3. **组员 A + B：坐标范围不一致。** Prompt 示例写 `(10, 20)`，`test_planner.py` 第 2 条用例写 `(50, 80)`，而 B 的 `move_to` 只接受 `0..50`，越界必定失败。要么 B 放宽范围，要么在 Prompt 里明确写出坐标上限。
-4. **组员 C：缺少实时回调。** 目前只有模块级 `_emit_log` 打印到 stdout，前端拿不到实时事件，D 只能临时接管这个函数。建议 `execute_instruction` 增加参数
-   `on_event: Callable[[dict], None] | None = None`，每执行一步回调一次。
-5. **组员 C：规划阶段的状态语义。** `_normalize_plan` 把所有计划任务标成 `status="success"`，语义上应是 `pending`（尚未执行）。D 的界面暂时忽略该字段，但老师查 JSON 会问。
+3. **坐标范围（组员 B 已修）**：`move_to` 已放宽到 `0..100`，并新增 `scan` / `grab` 别名、`**kwargs` 兼容额外参数。`test_planner.py` 第 2 条用例的 `(50, 80)` 现在落在范围内了；A 的 Prompt 示例仍只写到 `(10, 20)`，建议补一句坐标上限。
+4. **实时回调（组员 C 已修）**：`execute_instruction` 已支持 `on_event`，`integration/adapter.py` 现在优先走回调；检测不到该参数时自动退回接管 `_emit_log`，所以 C 的改动合并前后都能跑。
+5. **规划状态语义（组员 C 已修）**：规划阶段任务状态为 `pending`，`tests/test_contract.py` 已同步断言；工具执行结果仍严格是 `success` / `failed`。**注意：C 的改动合进 `main` 之前，这条契约测试会红。**
 6. **组员 A：返回结构建议统一。** 现在返回裸数组，靠 C 的 `_normalize_plan` 兼容 dict/list 兜住；建议直接返回 `{"plan": [...]}`。
 
 已规避的坑：`app/` 是包，如果 UI 入口叫 `app.py`，`from app import sim_tools` 会解析到 `app.py` 而不是包。所以入口文件命名为 `dashboard.py`。
