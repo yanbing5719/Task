@@ -184,17 +184,37 @@ def plan_path(task_id=None, route_hint=None, **kwargs):
     return _make_result(task_id, "plan_path", params, "success", "路径规划完成")
 
 def deliver_supply(task_id=None, **kwargs):
+    """投放救援物资。投放成功后，将已定位的受困人员标记为 rescued。"""
     time.sleep(SIM_LATENCY)
     failed = _maybe_fail(task_id, "deliver_supply", kwargs)
-    if failed: return failed
-    return _make_result(task_id, "deliver_supply", kwargs, "success", "物资已投放")
+    if failed:
+        return failed
+
+    # 关键修复：把已定位的受害者标为已获救
+    rescued_now = 0
+    for v in _WORLD_STATE.get("victims", []):
+        if v.get("status") in ("located", "unknown"):
+            v["status"] = "rescued"
+            rescued_now += 1
+
+    return _make_result(
+        task_id, "deliver_supply", kwargs, "success",
+        f"物资已投放至目标区域，成功救援 {rescued_now} 名被困人员"
+    )
+
 
 def report_result(task_id=None, **kwargs):
+    """上报最终救援结果。"""
     time.sleep(SIM_LATENCY)
     failed = _maybe_fail(task_id, "report_result", kwargs)
-    if failed: return failed
+    if failed:
+        return failed
+
     rescued = sum(1 for v in _WORLD_STATE.get("victims", []) if v.get("status") == "rescued")
     total = len(_WORLD_STATE.get("victims", []))
-    return _make_result(task_id, "report_result", kwargs, "success", f"成功救援 {rescued}/{total}")
+    return _make_result(
+        task_id, "report_result", kwargs, "success",
+        f"成功救援 {rescued}/{total}"
+    )
 
 _WORLD_STATE = _initial_world()
