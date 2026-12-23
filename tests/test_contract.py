@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 import agent_core
@@ -25,8 +27,9 @@ DOCUMENTED_ACTIONS = {"move_to", "scan", "grab", "return_base"}
 
 
 def test_normalize_plan_fills_contract():
+    # task_id 由规划器（组员 A）分配 UUID，主控只做格式校验
     tasks = agent_core._normalize_plan(
-        [{"action": "move_to", "parameters": {"x": 1, "y": 2}}]
+        [{"task_id": str(uuid.uuid4()), "action": "move_to", "parameters": {"x": 1, "y": 2}}]
     )
     assert len(tasks) == 1
     assert REQUIRED_KEYS <= set(tasks[0])

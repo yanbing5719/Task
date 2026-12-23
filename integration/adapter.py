@@ -2,14 +2,13 @@
 
 职责：
 1. 把组员 A 的规划函数注入组员 C 的主控，不改 C 的代码；
-2. 把 C 的执行过程转成前端可消费的事件流（新版走 on_event 回调，旧版接管 _emit_log）；
+2. 通过组员 C 的 on_event 回调把执行过程转成前端可消费的事件流；
 3. 把 C 的返回结果整理成界面可以直接渲染的结构。
 """
 
 from __future__ import annotations
 
 import copy
-import inspect
 import time
 from datetime import datetime
 from typing import Any, Callable
@@ -22,27 +21,42 @@ Event = dict[str, Any]
 Planner = Callable[[str], list[dict[str, Any]]]
 
 
-def _accepts_on_event() -> bool:
-    """判断当前 agent_core 是否已经提供 on_event 回调。"""
-    try:
-        parameters = inspect.signature(agent_core.execute_instruction).parameters
-    except (TypeError, ValueError):
-        return False
-    return "on_event" in parameters
-
-
 def _stamp() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
 
+def snapshot() -> dict[str, Any]:
+    """取当前仿真世界快照。
+
+    组员 B 还没提供 ``get_world_snapshot`` 时返回空 dict，
+    界面据此判断是否绘制地图。
+    """
+    try:
+        from app import sim_tools
+
+        getter = getattr(sim_tools, "get_world_snapshot", None)
+        if getter is None:
+            return {}
+        return copy.deepcopy(getter())
+    except Exception:
+        return {}
+
+
 def configure_sim(fail_rate: float | None = None, latency: float | None = None) -> None:
-    """调整组员 B 的仿真参数，方便控制演示时长和失败概率。"""
+    """调整组员 B 的仿真参数，并重置世界到指定场景。"""
     from app import sim_tools
 
     if fail_rate is not None:
         sim_tools.SIM_FAIL_RATE = max(0.0, min(1.0, fail_rate))
     if latency is not None:
         sim_tools.SIM_LATENCY = max(0.0, latency)
+
+    reset = getattr(sim_tools, "reset_simulation", None)
+    if reset is not None:
+        try:
+            reset(scenario="earthquake_residential")
+        except TypeError:
+            reset()
 
 
 def resolve_planner(mode: str) -> tuple[Planner, str, str | None]:
@@ -68,11 +82,7 @@ def run_instruction(
     max_replans: int = 3,
     on_event: Callable[[Event], None] | None = None,
 ) -> dict[str, Any]:
-    """执行一条救援指令，返回界面可直接渲染的结果。
-
-    组员 C 目前用模块级 _emit_log 打印日志，这里临时接管它，
-    把每一步转成事件回调给前端；同时记录每次规划器的输出（含重规划）。
-    """
+    """执行一条救援指令，返回界面可直接渲染的结果。"""
     events: list[Event] = []
     plans: list[dict[str, Any]] = []
 
@@ -89,42 +99,34 @@ def run_instruction(
         return tasks
 
     def to_event(entry: dict[str, Any]) -> None:
-        emit(
-            {
-                "type": "replan" if entry.get("action") == "replan" else "tool",
-                "time": _stamp(),
-                "task_id": entry.get("task_id", ""),
-                "action": entry.get("action", ""),
-                "parameters": entry.get("parameters", {}),
-                "status": entry.get("status", ""),
-                "message": entry.get("message", ""),
-            }
-        )
+        event = {
+            "type": "replan" if entry.get("action") == "replan" else "tool",
+            "time": entry.get("time") or _stamp(),
+            "task_id": entry.get("task_id", ""),
+            "action": entry.get("action", ""),
+            "parameters": entry.get("parameters", {}),
+            "status": entry.get("status", ""),
+            "message": entry.get("message", ""),
+            "device": entry.get("device", ""),
+            "depends_on": entry.get("depends_on", []),
+            "priority": entry.get("priority"),
+        }
+        # 每一步执行完拍一张世界快照，供界面做回放
+        if event["type"] == "tool":
+            event["world"] = snapshot()
+        emit(event)
 
     started = time.perf_counter()
-    if _accepts_on_event():
-        # 新版 agent_core 直接提供 on_event 回调
-        raw = agent_core.execute_instruction(
-            instruction,
-            planner=recording_planner,
-            max_replans=max_replans,
-            on_event=to_event,
-        )
-    else:
-        # 旧版没有 on_event，临时接管模块级 _emit_log
-        original_emit_log = agent_core._emit_log
-        agent_core._emit_log = to_event
-        try:
-            raw = agent_core.execute_instruction(
-                instruction,
-                planner=recording_planner,
-                max_replans=max_replans,
-            )
-        finally:
-            agent_core._emit_log = original_emit_log
+    raw = agent_core.execute_instruction(
+        instruction,
+        planner=recording_planner,
+        max_replans=max_replans,
+        on_event=to_event,
+    )
 
     parameters = raw.get("parameters") or {}
-    return {
+    world = snapshot()
+    result: dict[str, Any] = {
         "task_id": raw.get("task_id", ""),
         "status": raw.get("status", "failed"),
         "message": raw.get("message", ""),
@@ -134,18 +136,35 @@ def run_instruction(
         "events": events,
         "replans": parameters.get("replans", 0),
         "execution_log": parameters.get("execution_log", []),
+        "world": world,
         "elapsed": round(time.perf_counter() - started, 2),
     }
+    result["summary"] = summarize(result)
+    return result
 
 
 def summarize(result: dict[str, Any]) -> dict[str, Any]:
     """给界面用的统计口径，避免页面里到处重复算。"""
     tools = [e for e in result["events"] if e["type"] == "tool"]
     failures = [e for e in tools if e["status"] == "failed"]
+    plans = result.get("plans") or []
+    initial_tasks = plans[0]["tasks"] if plans else []
+    world = result.get("world") or {}
+    victims = world.get("victims") or []
     return {
         "steps": len(tools),
         "failures": len(failures),
         "replans": result.get("replans", 0),
         "elapsed": result.get("elapsed", 0.0),
         "status": result.get("status", "failed"),
+        "tasks_total": len(initial_tasks),
+        "tasks_done": len([e for e in tools if e["status"] == "success"]),
+        "victims_rescued": len([v for v in victims if v.get("status") == "rescued"]),
+        "supplies_delivered": len(
+            [
+                e
+                for e in tools
+                if e["action"] == "deliver_supply" and e["status"] == "success"
+            ]
+        ),
     }
