@@ -89,7 +89,7 @@ def move_to(x: Optional[int] = None, y: Optional[int] = None, target: Optional[s
 
     time.sleep(SIM_LATENCY)
     if (x, y) == BLOCKED_COORD:
-        dev = _get_device()
+        dev = _get_device(kwargs.get("device"))
         if dev: dev["status"] = "blocked"
         return _make_result(task_id, "move_to", params, "failed", "障碍物阻挡：坍塌墙体无法通行")
     if not (0 <= x <= 100 and 0 <= y <= 100):
@@ -97,7 +97,7 @@ def move_to(x: Optional[int] = None, y: Optional[int] = None, target: Optional[s
     failed = _maybe_fail(task_id, "move_to", params)
     if failed: return failed
 
-    dev = _get_device()
+    dev = _get_device(kwargs.get("device"))
     if dev:
         dev["x"], dev["y"], dev["status"] = x, y, "working"
         _append_path(dev["id"], x, y)

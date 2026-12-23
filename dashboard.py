@@ -14,14 +14,14 @@ import streamlit as st
 from integration.adapter import configure_sim, resolve_planner, run_instruction, summarize
 
 EXAMPLES = [
-    "去废墟拿水",
+    "地震导致某居民区建筑物倒塌，疑似有两名人员被困，请组织无人设备开展搜救，并向被困人员递送急救物资。",
     "扫描前方障碍物，然后移动到坐标 (12, 8) 取水",
     "去仓库拿医疗包，再前往坐标 (10, 10) 救人",
 ]
 
 STATUS_TEXT = {"success": "成功", "failed": "失败", "running": "执行中"}
 
-st.set_page_config(page_title="救援智能体控制台", layout="wide")
+st.set_page_config(page_title="地震灾后无人化救援智能体仿真台", layout="wide")
 
 if "instruction" not in st.session_state:
     st.session_state["instruction"] = EXAMPLES[0]
@@ -29,12 +29,13 @@ if "instruction" not in st.session_state:
 
 def paint_metrics(ph: Any, stats: dict[str, Any]) -> None:
     with ph.container():
-        c1, c2, c3, c4, c5 = st.columns(5)
+        c1, c2, c3, c4, c5, c6 = st.columns(6)
         c1.metric("执行步数", stats["steps"])
         c2.metric("失败步数", stats["failures"])
         c3.metric("重规划次数", stats["replans"])
-        c4.metric("耗时（秒）", f"{stats['elapsed']:.2f}")
-        c5.metric("最终状态", STATUS_TEXT.get(stats["status"], stats["status"]))
+        c4.metric("已救援人员", stats.get("victims_rescued", 0))
+        c5.metric("耗时（秒）", f"{stats['elapsed']:.2f}")
+        c6.metric("最终状态", STATUS_TEXT.get(stats["status"], stats["status"]))
 
 
 def paint_plan(ph: Any, plans: list[dict[str, Any]]) -> None:

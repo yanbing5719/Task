@@ -118,7 +118,11 @@ def _normalize_plan(raw_tasks: Any) -> list[TaskResult]:
             raise ValueError(f"任务 {action} 的 parameters 必须是 JSON 对象")
 
         task_id = raw_task.get("task_id")
-        if not _is_uuid(task_id):
+        if task_id in (None, ""):
+            # 规划器漏给 ID 时兜底生成，避免整次执行因单个字段缺失而中断；
+            # 已给出但不是 UUID 的情况仍然报错，防止短 ID 与依赖关系错位。
+            task_id = str(uuid.uuid4())
+        elif not _is_uuid(task_id):
             raise ValueError(
                 f"任务 {action} 的 task_id 必须是 UUID 格式，实际为：{task_id!r}"
             )

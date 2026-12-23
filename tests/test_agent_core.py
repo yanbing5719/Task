@@ -108,13 +108,21 @@ def test_normalize_plan_preserves_metadata_and_dependencies():
     assert tasks[1]["status"] == "pending"
 
 
-@pytest.mark.parametrize("bad_task_id", [None, "", "T1", "not-a-uuid", 123])
-def test_normalize_plan_rejects_missing_or_invalid_task_id(bad_task_id):
-    raw = {"action": "scan", "parameters": {}}
-    if bad_task_id is not None:
-        raw["task_id"] = bad_task_id
+@pytest.mark.parametrize("bad_task_id", ["T1", "not-a-uuid", 123])
+def test_normalize_plan_rejects_invalid_task_id(bad_task_id):
+    raw = {"action": "scan", "parameters": {}, "task_id": bad_task_id}
     with pytest.raises(ValueError, match="UUID"):
         agent_core._normalize_plan([raw])
+
+
+@pytest.mark.parametrize("missing", [None, ""])
+def test_normalize_plan_generates_task_id_when_missing(missing):
+    """规划器漏给 ID 时兜底生成，避免整次执行中断。"""
+    raw = {"action": "scan", "parameters": {}}
+    if missing is not None:
+        raw["task_id"] = missing
+    tasks = agent_core._normalize_plan([raw])
+    assert agent_core._is_uuid(tasks[0]["task_id"])
 
 
 def test_normalize_plan_rejects_short_dependency_reference():
