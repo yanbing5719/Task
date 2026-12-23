@@ -236,11 +236,19 @@ def plan_path(task_id: Optional[str] = None, **kwargs) -> dict:
 
 
 def deliver_supply(task_id: Optional[str] = None, **kwargs) -> dict:
-    """投放救援物资"""
+    """投放救援物资，并完成一名已定位被困人员的救援。"""
     time.sleep(SIM_LATENCY)
     failed = _maybe_fail(task_id, "deliver_supply", kwargs)
     if failed:
         return failed
+    victims = sorted(
+        _WORLD_STATE.get("victims", []),
+        key=lambda v: v.get("priority", 99),
+    )
+    for v in victims:
+        if v.get("status") == "located":
+            v["status"] = "rescued"
+            break
     return _make_result(task_id, "deliver_supply", kwargs, "success", "物资已投放至目标区域")
 
 
