@@ -149,7 +149,7 @@ def plan_tasks(natural_language_instruction: str) -> dict:
 3. locate_survivors | uav_1 | {} | ["T1"] | 识别定位被困人员
 4. prioritize_targets | system | {} | ["T3"] | 确定救援目标和优先级
 5. plan_path | system | {"targets":"priority_order"} | ["T2","T4"] | 规划无人车避障路径
-6. move_to | ugv_1 | {"x":68,"y":72} | ["T5"] | 无人车前往最高优先级目标区域
+6. move_to | ugv_1 | {"target":"priority_order"} | ["T5"] | 无人车按路径行驶
 7. deliver_supply | ugv_1 | {"target":"priority_order","supplies":["medical_kit","water"]} | ["T6"] | 执行物资递送
 8. report_result | system | {} | ["T7"] | 回传结果并判定任务完成
 
@@ -157,7 +157,6 @@ def plan_tasks(natural_language_instruction: str) -> dict:
 - task_id 可用 T1/T2 这种短 ID，系统会自动转 UUID。
 - depends_on 中必须使用对应的短 ID，例如 ["T1"]。
 - device 只能是 uav_1 / ugv_1 / system。
-- move_to 的 parameters 必须包含 x、y 两个 0~100 的整数坐标。
 - priority 为 1~5 的整数，1 最高。
 - status 一律为 pending。
 - 只输出 JSON，不要输出解释文字。
